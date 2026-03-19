@@ -134,6 +134,51 @@ h1 {
   line-height: 1.65;
 }
 
+.system-strip {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.source-badge.loading {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-soft);
+}
+
+.source-badge.supabase {
+  background: rgba(13, 122, 66, 0.12);
+  color: var(--success);
+}
+
+.source-badge.mock {
+  background: rgba(168, 91, 0, 0.12);
+  color: #8c5a03;
+}
+
+.source-badge.error {
+  background: rgba(196, 61, 47, 0.14);
+  color: var(--danger);
+}
+
+.system-copy {
+  color: var(--text-soft);
+  font-size: 0.84rem;
+}
+
 .hero-actions {
   position: absolute;
   top: 24px;
@@ -164,6 +209,12 @@ h1 {
 .button:hover,
 .button:focus-visible {
   transform: translateY(-1px);
+}
+
+.button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
 }
 
 .button-primary {
@@ -1019,6 +1070,11 @@ h1 {
   .hero-actions {
     position: static;
     margin-top: 18px;
+  }
+
+  .system-strip {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .stats-grid,

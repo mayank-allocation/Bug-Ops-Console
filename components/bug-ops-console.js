@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { seedCases } from "../lib/seed-cases";
+import { getSeedCases } from "../lib/bugs";
 
 const statusTabs = ["All", "Open", "In Progress", "Blocked", "Closed"];
 
 function createInitialCases() {
-  return JSON.parse(JSON.stringify(seedCases));
+  return getSeedCases();
 }
 
 function createInitialForm() {
@@ -21,7 +21,7 @@ function createInitialForm() {
 }
 
 export default function BugOpsConsole() {
-  const [cases, setCases] = useState(createInitialCases);
+  const [cases, setCases] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [statusFilter, setStatusFilter] = useState("All");
   const [severityFilter, setSeverityFilter] = useState("All");
@@ -32,6 +32,10 @@ export default function BugOpsConsole() {
   const [noteDraft, setNoteDraft] = useState("");
   const [internalOnly, setInternalOnly] = useState(true);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [dataSource, setDataSource] = useState("loading");
+  const [systemMessage, setSystemMessage] = useState("Loading bugs from Supabase...");
+  const [isSubmittingCase, setIsSubmittingCase] = useState(false);
+  const [isMutatingCase, setIsMutatingCase] = useState(false);
 
   const selectedCase = cases.find((bugCase) => bugCase.id === selectedId) ?? null;
   const filteredCases = getFilteredCases(cases, {
@@ -57,6 +61,7 @@ export default function BugOpsConsole() {
     };
 
     syncFromHash();
+    void loadCases();
     window.addEventListener("hashchange", syncFromHash);
     window.addEventListener("keydown", handleEscape);
 
@@ -83,39 +88,60 @@ export default function BugOpsConsole() {
     updateLocationHash(caseId);
   }
 
+  async function loadCases(preferredCaseId = null) {
+    try {
+      const payload = await fetchJson("/api/bugs");
+      setCases(payload.cases ?? []);
+      setDataSource("supabase");
+      setSystemMessage("Live Supabase data");
+
+      if (preferredCaseId) {
+        openCase(preferredCaseId);
+      }
+    } catch (error) {
+      setCases(createInitialCases());
+      setDataSource("mock");
+      setSystemMessage(error.message || "Supabase unavailable. Showing fallback data.");
+    }
+  }
+
   function openOverview() {
     setSelectedId(null);
     updateLocationHash(null);
   }
 
-  function updateCase(caseId, updater) {
+  function replaceCase(updatedCase) {
     setCases((currentCases) =>
-      currentCases.map((bugCase) => (bugCase.id === caseId ? updater(bugCase) : bugCase)),
+      currentCases.map((bugCase) => (bugCase.id === updatedCase.id ? updatedCase : bugCase)),
     );
   }
 
-  function handleToggleClosed() {
-    if (!selectedCase) {
+  async function updateCaseStatus(nextStatus) {
+    if (!selectedCase || isMutatingCase) {
       return;
     }
 
-    const now = new Date().toISOString();
-    const nextStatus = selectedCase.status === "Closed" ? "Open" : "Closed";
+    try {
+      setIsMutatingCase(true);
+      const payload = await fetchJson(`/api/bugs/${selectedCase.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
 
-    updateCase(selectedCase.id, (bugCase) => ({
-      ...bugCase,
-      status: nextStatus,
-      updatedAt: now,
-      timeline: [
-        {
-          id: crypto.randomUUID(),
-          type: "status",
-          text: nextStatus === "Closed" ? "Case closed from the console." : "Case reopened from the console.",
-          createdAt: now,
-        },
-        ...bugCase.timeline,
-      ],
-    }));
+      replaceCase(payload.case);
+      setDataSource("supabase");
+      setSystemMessage("Supabase updated successfully");
+    } catch (error) {
+      setSystemMessage(error.message || "Failed to update the bug in Supabase.");
+      setDataSource("error");
+    } finally {
+      setIsMutatingCase(false);
+    }
+  }
+
+  function handleToggleClosed() {
+    const nextStatus = selectedCase?.status === "Closed" ? "Open" : "Closed";
+    void updateCaseStatus(nextStatus);
   }
 
   function handleCycleStatus() {
@@ -123,57 +149,35 @@ export default function BugOpsConsole() {
       return;
     }
 
-    const now = new Date().toISOString();
-    const nextStatus = getNextStatus(selectedCase.status);
-
-    updateCase(selectedCase.id, (bugCase) => ({
-      ...bugCase,
-      status: nextStatus,
-      updatedAt: now,
-      timeline: [
-        {
-          id: crypto.randomUUID(),
-          type: "status",
-          text: `Status changed to ${nextStatus}.`,
-          createdAt: now,
-        },
-        ...bugCase.timeline,
-      ],
-    }));
+    void updateCaseStatus(getNextStatus(selectedCase.status));
   }
 
-  function handleAddNote() {
-    if (!selectedCase || !noteDraft.trim()) {
+  async function handleAddNote() {
+    if (!selectedCase || !noteDraft.trim() || isMutatingCase) {
       return;
     }
 
-    const now = new Date().toISOString();
-    const note = {
-      id: crypto.randomUUID(),
-      author: "ops-console",
-      kind: internalOnly ? "internal" : "public",
-      createdAt: now,
-      body: noteDraft.trim(),
-    };
+    try {
+      setIsMutatingCase(true);
+      const payload = await fetchJson(`/api/bugs/${selectedCase.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({
+          body: noteDraft.trim(),
+          kind: internalOnly ? "internal" : "public",
+        }),
+      });
 
-    updateCase(selectedCase.id, (bugCase) => ({
-      ...bugCase,
-      comments: bugCase.comments + 1,
-      updatedAt: now,
-      notes: [note, ...bugCase.notes],
-      timeline: [
-        {
-          id: crypto.randomUUID(),
-          type: note.kind === "internal" ? "internal-note" : "public-note",
-          text: note.kind === "internal" ? "Internal note saved." : "Customer-facing note saved.",
-          createdAt: now,
-        },
-        ...bugCase.timeline,
-      ],
-    }));
-
-    setNoteDraft("");
-    setInternalOnly(true);
+      replaceCase(payload.case);
+      setNoteDraft("");
+      setInternalOnly(true);
+      setDataSource("supabase");
+      setSystemMessage("Note saved to Supabase");
+    } catch (error) {
+      setSystemMessage(error.message || "Failed to save the note to Supabase.");
+      setDataSource("error");
+    } finally {
+      setIsMutatingCase(false);
+    }
   }
 
   function handleFormChange(event) {
@@ -181,56 +185,41 @@ export default function BugOpsConsole() {
     setFormState((current) => ({ ...current, [name]: value }));
   }
 
-  function handleCreateCase(event) {
+  async function handleCreateCase(event) {
     event.preventDefault();
 
-    if (!formState.title.trim() || !formState.reporter.trim() || !formState.summary.trim()) {
+    if (
+      !formState.title.trim() ||
+      !formState.reporter.trim() ||
+      !formState.summary.trim() ||
+      isSubmittingCase
+    ) {
       return;
     }
 
-    const createdAt = new Date().toISOString();
-    const nextId = String(
-      Math.max(104400, ...cases.map((bugCase) => Number(bugCase.id))) + 1,
-    );
+    try {
+      setIsSubmittingCase(true);
+      const payload = await fetchJson("/api/bugs", {
+        method: "POST",
+        body: JSON.stringify(formState),
+      });
 
-    const newCase = {
-      id: nextId,
-      title: formState.title.trim(),
-      summary: formState.summary.trim(),
-      description: [formState.summary.trim()],
-      status: "Open",
-      severity: Number(formState.severity),
-      area: formState.area,
-      environment: formState.environment,
-      reporter: formState.reporter.trim(),
-      owner: "Unassigned",
-      customerImpact: "Pending triage",
-      openedAt: createdAt,
-      updatedAt: createdAt,
-      responseDueHours: Number(formState.severity) <= 2 ? 1.2 : 6,
-      comments: 0,
-      attachments: [],
-      repro: ["Reproduction steps still needed."],
-      notes: [],
-      timeline: [
-        {
-          id: crypto.randomUUID(),
-          type: "opened",
-          text: `Case logged by ${formState.reporter.trim()}.`,
-          createdAt,
-        },
-      ],
-      watchers: ["Support"],
-    };
-
-    setCases((currentCases) => [newCase, ...currentCases]);
-    setFormState(createInitialForm());
-    setStatusFilter("All");
-    setSeverityFilter("All");
-    setSearch("");
-    setSort("updated-desc");
-    setIsModalOpen(false);
-    openCase(nextId);
+      setCases((currentCases) => [payload.case, ...currentCases]);
+      setFormState(createInitialForm());
+      setStatusFilter("All");
+      setSeverityFilter("All");
+      setSearch("");
+      setSort("updated-desc");
+      setIsModalOpen(false);
+      setDataSource("supabase");
+      setSystemMessage(`Saved bug #${getCaseDisplayId(payload.case)} to Supabase`);
+      openCase(payload.case.id);
+    } catch (error) {
+      setSystemMessage(error.message || "Failed to save the bug to Supabase.");
+      setDataSource("error");
+    } finally {
+      setIsSubmittingCase(false);
+    }
   }
 
   return (
@@ -262,6 +251,11 @@ export default function BugOpsConsole() {
             A proof-of-concept workspace for tracking customer-facing tech bugs,
             reproductions, severity, and resolution notes.
           </p>
+
+          <div className="system-strip">
+            <span className={`source-badge ${dataSource}`}>{getSourceLabel(dataSource)}</span>
+            <span className="system-copy">{systemMessage}</span>
+          </div>
         </header>
 
         <main className="app-shell">
@@ -363,7 +357,7 @@ export default function BugOpsConsole() {
                       <span>Internal note only</span>
                     </label>
                     <button className="button button-primary" onClick={handleAddNote} type="button">
-                      Save note
+                      {isMutatingCase ? "Saving..." : "Save note"}
                     </button>
                   </div>
                 </section>
@@ -409,6 +403,7 @@ export default function BugOpsConsole() {
                       className={`button ${selectedCase.status === "Closed" ? "button-success" : "button-danger"}`}
                       onClick={handleToggleClosed}
                       type="button"
+                      disabled={isMutatingCase}
                     >
                       {selectedCase.status === "Closed" ? "Reopen Case" : "Close Case"}
                     </button>
@@ -416,6 +411,7 @@ export default function BugOpsConsole() {
                       className="button button-secondary"
                       onClick={handleCycleStatus}
                       type="button"
+                      disabled={isMutatingCase}
                     >
                       Move to {getNextStatus(selectedCase.status)}
                     </button>
@@ -425,7 +421,7 @@ export default function BugOpsConsole() {
                 <section className="side-card">
                   <h3>Case details</h3>
                   <div className="meta-stack">
-                    <MetaItem label="Case number">#{selectedCase.id}</MetaItem>
+                    <MetaItem label="Case number">#{getCaseDisplayId(selectedCase)}</MetaItem>
                     <MetaItem label="Status">
                       <span className={`pill ${normalizeStatus(selectedCase.status)}`}>
                         {selectedCase.status}
@@ -546,7 +542,12 @@ export default function BugOpsConsole() {
               </div>
 
               <div className="cases-list">
-                {filteredCases.length ? (
+                {dataSource === "loading" && !cases.length ? (
+                  <div className="empty-state">
+                    <h3>Loading bugs</h3>
+                    <p>Trying to reach Supabase and hydrate the inbox.</p>
+                  </div>
+                ) : filteredCases.length ? (
                   filteredCases.map((bugCase) => (
                     <CaseCard
                       bugCase={bugCase}
@@ -681,8 +682,8 @@ export default function BugOpsConsole() {
                 >
                   Cancel
                 </button>
-                <button className="button button-primary" type="submit">
-                  Create Case
+                <button className="button button-primary" type="submit" disabled={isSubmittingCase}>
+                  {isSubmittingCase ? "Saving..." : "Create Case"}
                 </button>
               </div>
             </form>
@@ -738,7 +739,7 @@ function CaseCard({ bugCase, isHydrated, onOpen }) {
       </div>
 
       <div className="case-card-side">
-        <div className="case-ref">#{bugCase.id}</div>
+        <div className="case-ref">#{getCaseDisplayId(bugCase)}</div>
         <div className="case-meta">
           <span>{bugCase.reporter}</span>
           <span>{formatRelativeLabel(bugCase.updatedAt, isHydrated)}</span>
@@ -820,6 +821,7 @@ function getFilteredCases(cases, filters) {
       !searchTerm ||
       [
         bugCase.id,
+        bugCase.caseNumber,
         bugCase.title,
         bugCase.summary,
         bugCase.reporter,
@@ -953,4 +955,41 @@ function getInitials(value) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || "")
     .join("");
+}
+
+function getCaseDisplayId(bugCase) {
+  return String(bugCase.caseNumber ?? bugCase.id);
+}
+
+function getSourceLabel(dataSource) {
+  switch (dataSource) {
+    case "supabase":
+      return "Supabase live";
+    case "mock":
+      return "Mock fallback";
+    case "error":
+      return "Sync error";
+    case "loading":
+    default:
+      return "Connecting";
+  }
+}
+
+async function fetchJson(url, options = {}) {
+  const response = await fetch(url, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers ?? {}),
+    },
+    cache: "no-store",
+    ...options,
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(payload.error || "Request failed.");
+  }
+
+  return payload;
 }

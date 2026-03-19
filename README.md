@@ -42,4 +42,4 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 ```
 
-If the Supabase connection fails, the UI falls back to mock data for browsing, but writes like `Log Bug` will only succeed when the database call succeeds.
+If the Supabase connection fails or the schema is missing, the UI shows the connection error directly and no fake local data is used.

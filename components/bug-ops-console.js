@@ -1,13 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getSeedCases } from "../lib/bugs";
 
 const statusTabs = ["All", "Open", "In Progress", "Blocked", "Closed"];
-
-function createInitialCases() {
-  return getSeedCases();
-}
 
 function createInitialForm() {
   return {
@@ -99,9 +94,9 @@ export default function BugOpsConsole() {
         openCase(preferredCaseId);
       }
     } catch (error) {
-      setCases(createInitialCases());
-      setDataSource("mock");
-      setSystemMessage(error.message || "Supabase unavailable. Showing fallback data.");
+      setCases([]);
+      setDataSource("error");
+      setSystemMessage(error.message || "Supabase unavailable.");
     }
   }
 
@@ -965,8 +960,6 @@ function getSourceLabel(dataSource) {
   switch (dataSource) {
     case "supabase":
       return "Supabase live";
-    case "mock":
-      return "Mock fallback";
     case "error":
       return "Sync error";
     case "loading":

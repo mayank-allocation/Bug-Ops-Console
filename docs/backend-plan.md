@@ -210,7 +210,7 @@ Needs:
 
 - create schema
 - enable RLS
-- seed database with current mock data
+- optionally seed sample bug data
 - replace local state reads with Supabase reads
 
 ### Phase 2
@@ -232,7 +232,7 @@ Add these when implementation starts:
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 ```
 
@@ -254,4 +254,4 @@ Implement Phase 1 first:
 1. create the Supabase project
 2. run the migration
 3. add the Next.js Supabase clients
-4. replace `lib/seed-cases.js` with database queries
+4. connect the UI to live database queries

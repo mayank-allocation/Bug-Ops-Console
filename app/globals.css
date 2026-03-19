@@ -164,11 +164,6 @@ h1 {
   color: var(--success);
 }
 
-.source-badge.mock {
-  background: rgba(168, 91, 0, 0.12);
-  color: #8c5a03;
-}
-
 .source-badge.error {
   background: rgba(196, 61, 47, 0.14);
   color: var(--danger);

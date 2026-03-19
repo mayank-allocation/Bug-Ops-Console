@@ -1,0 +1,19 @@
+{
+  "name": "prototype",
+  "version": "1.0.0",
+  "description": "Next.js proof-of-concept for tracking tech bugs.",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "next": "^16.2.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4"
+  }
+}
